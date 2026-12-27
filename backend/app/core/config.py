@@ -87,9 +87,10 @@ class Settings(BaseSettings):
     EVAL_MODE: bool = False
     ALLOW_EVAL_IN_PRODUCTION: bool = False
 
-    # Demo Mode & Simulation (strictly off in production)
+    # Demo Mode & Simulation (strictly off in production unless ALLOW_DEMO_PAYMENT_IN_PRODUCTION=true for demo payments only)
     DEMO_MODE: bool | None = None
     DEMO_PAYMENT_ENABLED: bool | None = None
+    ALLOW_DEMO_PAYMENT_IN_PRODUCTION: bool = False
     DEMO_AUTO_ACCEPT_RESTAURANT: bool | None = None
     DEMO_AUTO_READY_AFTER_SECONDS: int = 8
     DEMO_RIDER_SIMULATION: bool | None = None
@@ -253,8 +254,16 @@ class Settings(BaseSettings):
             errors.append("DEBUG must be false in production")
         if self.EVAL_MODE and not self.ALLOW_EVAL_IN_PRODUCTION:
             errors.append("EVAL_MODE must be false in production unless ALLOW_EVAL_IN_PRODUCTION=true")
-        if self.demo_mode_active or self.demo_payment_active or self.demo_rider_sim_active:
-            errors.append("DEMO_MODE, DEMO_PAYMENT_ENABLED, and DEMO_RIDER_SIMULATION must be false in production")
+        if self.demo_auto_accept_active:
+            errors.append("DEMO_AUTO_ACCEPT_RESTAURANT must be false in production")
+        if self.demo_rider_sim_active:
+            errors.append("DEMO_RIDER_SIMULATION must be false in production")
+        if self.DEMO_AUTO_COMPLETE_DELIVERY:
+            errors.append("DEMO_AUTO_COMPLETE_DELIVERY must be false in production")
+        if (self.demo_mode_active or self.demo_payment_active) and not self.ALLOW_DEMO_PAYMENT_IN_PRODUCTION:
+            errors.append(
+                "DEMO_MODE and DEMO_PAYMENT_ENABLED must be false in production unless ALLOW_DEMO_PAYMENT_IN_PRODUCTION=true"
+            )
         if not self.COOKIE_SECURE:
             errors.append("COOKIE_SECURE must be true in production")
         if not self.cors_origins_list or "*" in self.cors_origins_list:

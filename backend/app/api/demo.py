@@ -220,7 +220,7 @@ async def simulate_demo_payment_success(
     await publish_payment_event(order.id, order.payment_status.value, is_demo=True)
 
     automation_started = False
-    if newly_paid or order.status == OrderStatus.PLACED:
+    if newly_paid:
         automation_started = schedule_demo_order_lifecycle(order.id)
 
     return DemoPaymentActionResponse(

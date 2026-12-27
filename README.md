@@ -12,7 +12,7 @@ Production-style real-time food delivery dispatch, live GPS tracking, signed pay
   - **Restaurant (`AI Kitchen`):** Pending/preparing/ready queues, prep delays, SQL revenue/top dishes, and confirmation-gated `READY` updates.
   - **Rider (`AI Rider`):** Active deliveries, 100m geofence readiness, online/capacity/GPS checks, earnings, and confirmation-gated pickup updates.
   - **Admin (`AI Ops Copilot`):** SQL-aggregated platform KPIs, dispatch/outbox metrics, unassigned/delayed orders, payment failures, and system health.
-- **Idempotent Checkout & Signed Payments:** `Idempotency-Key` orders, `NUMERIC(12,2)` totals, HMAC-SHA256 raw-body webhooks (`POST /api/payments/webhook`), plus clearly labeled `DEMO_MODE` UPI/Card/COD payments sharing the same internal payment-success handler.
+- **Idempotent Checkout & Signed Payments:** `Idempotency-Key` orders, `NUMERIC(12,2)` totals, HMAC-SHA256 raw-body webhooks (`POST /api/payments/webhook`), plus a **mock/simulated demo payment provider for the challenge** (Demo UPI/Card/COD — no real money) sharing the exact same `apply_payment_succeeded()` handler. In production, demo payment is disabled by default and requires explicit `ALLOW_DEMO_PAYMENT_IN_PRODUCTION=true` (demo auto-accept, rider simulation, and auto-complete remain rejected in production).
 - **Concurrency-Safe Dispatch:** Redis GEO progressive radius search, PostgreSQL `SELECT ... FOR UPDATE`, 30s offer TTL, 2-order batch compatibility, partial unique index (`uq_dispatch_active_order`), and 100m geofence delivery confirmation.
 - **Live Tracking & Honest ETA:** Shared canonical snapshot for **WebSocket** (`/ws/orders/{id}/track`) and **SSE** (`/api/orders/{id}/track`), OSRM routing with labeled fallback, monotonic GPS guard, and jump rejection.
 - **Transactional Outbox & Observability:** `outbox_events`, Celery Beat publisher, daily retention cleanup, `/health`, `/ready`, `/api/support/health`, and Prometheus `GET /metrics`.
@@ -47,7 +47,7 @@ cd frontend
 npm run dev
 ```
 
-## Demo Credentials (after `seed_demo.py`, password: `TomatoUser@2026!`)
+## Demo Accounts (after `seed_demo.py`, password loaded from `SEED_DEMO_PASSWORD`)
 - Admin: `admin@tomatolive.dev`
 - Customer: `customer@tomatolive.dev`
 - Restaurant: `kitchen.saffron@tomatolive.dev`
