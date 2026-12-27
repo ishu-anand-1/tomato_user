@@ -1,0 +1,36 @@
+# ==============================================================================
+# TOMATO LIVE — Backend Python Dependencies
+# Tested with Python 3.12+
+# ==============================================================================
+fastapi>=0.115.6,<1.0.0
+uvicorn[standard]>=0.32.1,<1.0.0
+pydantic>=2.10.3,<3.0.0
+pydantic-settings>=2.6.1,<3.0.0
+email-validator>=2.2.0,<3.0.0
+
+# Database & Migrations
+SQLAlchemy[asyncio]>=2.0.36,<3.0.0
+asyncpg>=0.30.0,<1.0.0
+alembic>=1.14.0,<2.0.0
+
+# Cache, Geo & Background Workers
+redis>=6.1.0,<7.0.0
+celery[redis]>=5.4.0,<6.0.0
+
+# Security & Auth
+PyJWT>=2.10.1,<3.0.0
+argon2-cffi>=23.1.0,<24.0.0
+python-multipart>=0.0.19,<1.0.0
+
+# HTTP / AI Providers
+httpx>=0.28.1,<1.0.0
+groq>=0.13.1,<1.0.0
+google-genai>=0.3.0,<2.0.0
+
+# Logging & Utilities
+structlog>=24.4.0,<25.0.0
+
+# Testing
+pytest>=8.3.4,<9.0.0
+pytest-asyncio>=0.24.0,<1.0.0
+aiosqlite>=0.20.0,<1.0.0
