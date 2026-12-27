@@ -9,19 +9,35 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-# Configure deterministic test environment before importing app
+# Clearly fake test-only environment values set BEFORE importing app/config
 os.environ.setdefault("APP_ENV", "test")
-os.environ.setdefault("PAYMENT_WEBHOOK_SECRET", "whsec_test_secret_tomato_live")
+os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+os.environ.setdefault("REDIS_URL", "redis://fake-redis-test:6379/0")
+os.environ.setdefault("CELERY_BROKER_URL", "redis://fake-redis-test:6379/1")
+os.environ.setdefault("CELERY_RESULT_BACKEND", "redis://fake-redis-test:6379/2")
+os.environ.setdefault("JWT_SECRET_KEY", "fake-test-jwt-access-secret-key-at-least-32-chars")
+os.environ.setdefault("JWT_REFRESH_SECRET_KEY", "fake-test-jwt-refresh-secret-key-at-least-32-chars")
+os.environ.setdefault("PAYMENT_WEBHOOK_SECRET", "whsec_fake_test_secret_tomato_live")
+os.environ.setdefault("FRONTEND_URL", "http://fake-frontend.test")
+os.environ.setdefault("CORS_ORIGINS", "http://fake-frontend.test")
+os.environ.setdefault("OSRM_BASE_URL", "http://fake-osrm.test")
 os.environ.setdefault("EVAL_MODE", "true")
-os.environ.setdefault("DISPATCH_WORKER_INLINE_FALLBACK", "false")
-os.environ.setdefault("JWT_SECRET_KEY", "test-jwt-access-secret-key-at-least-32-chars")
-os.environ.setdefault("JWT_REFRESH_SECRET_KEY", "test-jwt-refresh-secret-key-at-least-32-chars")
+
+TEST_DB_URL = os.getenv("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+
+# Safety guard: tests drop all tables on teardown — NEVER point at a real DATABASE_URL
+_real_db_url = os.getenv("DATABASE_URL", "")
+if (
+    TEST_DB_URL != "sqlite+aiosqlite:///:memory:"
+    and _real_db_url
+    and TEST_DB_URL.strip() == _real_db_url.strip()
+):
+    raise RuntimeError(
+        "TEST_DATABASE_URL must never equal DATABASE_URL because pytest drops all tables!"
+    )
 
 from app.core.database import Base, get_db
 from app.main import app
-
-
-TEST_DB_URL = os.getenv("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
 
 @pytest_asyncio.fixture()

@@ -1,9 +1,12 @@
-# Environment & secrets
+# Environment & secrets (never commit real env files or backups)
 .env
-.env.local
-.env.production
+.env.*
 *.env
+*.backup
+.env.backup
 !.env.example
+!backend/.env.example
+!frontend/.env.example
 
 # Python
 __pycache__/
@@ -43,12 +46,3 @@ Thumbs.db
 
 # Local simulator outputs
 simulator/reports/*.json
-
-.env
-.env.*
-!.env.example
-.venv/
-node_modules/
-__pycache__/
-dist/
-*.log

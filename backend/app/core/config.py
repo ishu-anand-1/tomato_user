@@ -7,10 +7,7 @@ from typing import List
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_DEV_JWT_ACCESS_DEFAULT = "dev-only-change-me-jwt-access-secret-32bytes-minimum"
-_DEV_JWT_REFRESH_DEFAULT = "dev-only-change-me-jwt-refresh-secret-32bytes-minimum"
-
-# Resolve .env relative to backend/ or monorepo root
+# Resolve .env relative to monorepo root or backend/
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
 _ROOT_DIR = _BACKEND_DIR.parent
 
@@ -29,20 +26,19 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
 
-    # Database (connects to existing local PostgreSQL 18.3)
-    DATABASE_URL: str = "postgresql+asyncpg://tomato_user:password@localhost:5432/tomato_live"
+    # Required connection URLs (no defaults — startup fails naming any missing variable)
+    DATABASE_URL: str
     DATABASE_POOL_SIZE: int = 15
     DATABASE_MAX_OVERFLOW: int = 25
     DATABASE_POOL_TIMEOUT: int = 30
 
-    # Redis & Celery
-    REDIS_URL: str = "redis://localhost:6379/0"
-    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
-    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
+    REDIS_URL: str
+    CELERY_BROKER_URL: str
+    CELERY_RESULT_BACKEND: str
 
-    # Security / JWT
-    JWT_SECRET_KEY: str = _DEV_JWT_ACCESS_DEFAULT
-    JWT_REFRESH_SECRET_KEY: str = _DEV_JWT_REFRESH_DEFAULT
+    # Required JWT & webhook secrets (no defaults — startup fails naming any missing variable)
+    JWT_SECRET_KEY: str
+    JWT_REFRESH_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -51,13 +47,11 @@ class Settings(BaseSettings):
     COOKIE_DOMAIN: str | None = None
     MAX_REQUEST_BODY_BYTES: int = 2 * 1024 * 1024  # 2 MB
 
-    # Payments Webhook (never hardcode real secrets)
-    PAYMENT_WEBHOOK_SECRET: str = ""
+    PAYMENT_WEBHOOK_SECRET: str
     WEBHOOK_TOLERANCE_SECONDS: int = 300
 
-    # AI Providers (backend-only — NEVER expose keys to frontend)
-    AI_PROVIDER: str = "gemini"  # "gemini" (default) | "groq" | "fallback"
-    LLM_PROVIDER: str | None = None  # Deprecated alias; respected if AI_PROVIDER is not explicitly overridden
+    # AI Providers (backend-only — API keys may be empty so local grounded fallback works)
+    AI_PROVIDER: str = "gemini"  # "gemini" | "groq" | "fallback"
     AI_ENABLED: bool = True
     AI_FALLBACK_ENABLED: bool = True
     AI_REQUEST_TIMEOUT: int = Field(default=30, ge=3, le=120)
@@ -67,14 +61,13 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
 
-    # Dispatch & Location
+    # Dispatch, location & routing (safe non-secret numeric defaults allowed)
     RIDER_OFFLINE_TIMEOUT_SECONDS: int = 60
     OFFER_TTL_SECONDS: int = 30
     DISPATCH_INITIAL_RADIUS_KM: float = 3.0
     DISPATCH_MAX_RADIUS_KM: float = 15.0
     DISPATCH_RADIUS_STEP_KM: float = 3.0
     DISPATCH_MAX_ATTEMPTS: int = 10
-    DISPATCH_WORKER_INLINE_FALLBACK: bool = True
     ALLOW_DIRECT_RIDER_CLAIM: bool = True
     ALLOW_DIRECT_RIDER_CLAIM_WITH_ACTIVE_OFFER: bool = True
     AVG_RIDER_SPEED_KMH: float = 25.0
@@ -85,14 +78,16 @@ class Settings(BaseSettings):
     IDEMPOTENCY_RETENTION_DAYS: int = 7
     REFRESH_TOKEN_RETENTION_DAYS: int = 30
 
-    # CORS & URLs
-    FRONTEND_URL: str = "http://localhost:5173"
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # Required external / origin URLs (no defaults — startup fails naming any missing variable)
+    FRONTEND_URL: str
+    CORS_ORIGINS: str
+    OSRM_BASE_URL: str
 
-    # Eval mode (disabled by default in production)
+    # Eval mode (disabled in production unless ALLOW_EVAL_IN_PRODUCTION=true)
     EVAL_MODE: bool = False
+    ALLOW_EVAL_IN_PRODUCTION: bool = False
 
-    # Demo Mode & Automated End-to-End Simulation (strictly opt-in in production)
+    # Demo Mode & Simulation (strictly off in production)
     DEMO_MODE: bool | None = None
     DEMO_PAYMENT_ENABLED: bool | None = None
     DEMO_AUTO_ACCEPT_RESTAURANT: bool | None = None
@@ -108,13 +103,17 @@ class Settings(BaseSettings):
 
     # Rate limits (requests per window)
     RATE_LIMIT_AUTH_PER_MIN: int = 20
-    RATE_LIMIT_ORDER_PER_MIN: int = 30
+    RATE_LIMIT_ORDER_PER_MIN: int = 600
     RATE_LIMIT_LOCATION_PER_MIN: int = 60
     RATE_LIMIT_AI_PER_MIN: int = 20
 
     @property
     def is_development(self) -> bool:
         return self.APP_ENV.lower() in {"dev", "development", "local"}
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV.lower() in {"prod", "production"}
 
     @property
     def demo_mode_active(self) -> bool:
@@ -170,6 +169,27 @@ class Settings(BaseSettings):
             return None
         return v
 
+    @model_validator(mode="after")
+    def validate_required_non_empty(self) -> "Settings":
+        required_fields = (
+            "DATABASE_URL",
+            "REDIS_URL",
+            "CELERY_BROKER_URL",
+            "CELERY_RESULT_BACKEND",
+            "JWT_SECRET_KEY",
+            "JWT_REFRESH_SECRET_KEY",
+            "PAYMENT_WEBHOOK_SECRET",
+            "FRONTEND_URL",
+            "CORS_ORIGINS",
+            "OSRM_BASE_URL",
+        )
+        missing = [f for f in required_fields if not (getattr(self, f) or "").strip()]
+        if missing:
+            raise ValueError(
+                "Missing required environment variable(s): " + ", ".join(missing)
+            )
+        return self
+
     @property
     def cors_origins_list(self) -> List[str]:
         origins = [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
@@ -179,11 +199,7 @@ class Settings(BaseSettings):
 
     @property
     def effective_ai_provider(self) -> str:
-        """Resolve active AI provider, defaulting to Gemini and honoring legacy LLM_PROVIDER if set."""
         raw = (self.AI_PROVIDER or "").strip().lower()
-        legacy = (self.LLM_PROVIDER or "").strip().lower()
-        if raw == "gemini" and legacy in {"groq", "fallback"}:
-            return legacy
         return raw if raw in {"gemini", "groq", "fallback"} else "gemini"
 
     @property
@@ -204,10 +220,6 @@ class Settings(BaseSettings):
             return bool((self.GROQ_API_KEY or "").strip())
         return False
 
-    @property
-    def is_production(self) -> bool:
-        return self.APP_ENV.lower() in {"prod", "production"}
-
     @model_validator(mode="after")
     def validate_ai_provider_value(self) -> "Settings":
         allowed = {"gemini", "groq", "fallback"}
@@ -217,22 +229,30 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_safety(self) -> "Settings":
-        """Fail closed at startup if unsafe defaults are used in production."""
+        """Fail closed at startup if unsafe or placeholder values are used in production."""
         if not self.is_production:
             return self
         errors: list[str] = []
-        if self.JWT_SECRET_KEY == _DEV_JWT_ACCESS_DEFAULT or len(self.JWT_SECRET_KEY) < 32:
+        if "REPLACE_WITH_" in self.DATABASE_URL or "localhost" in self.DATABASE_URL:
+            errors.append("DATABASE_URL must be a real non-local PostgreSQL connection string")
+        if "REPLACE_WITH_" in self.REDIS_URL:
+            errors.append("REDIS_URL must be configured")
+        if "REPLACE_WITH_" in self.CELERY_BROKER_URL:
+            errors.append("CELERY_BROKER_URL must be configured")
+        if "REPLACE_WITH_" in self.CELERY_RESULT_BACKEND:
+            errors.append("CELERY_RESULT_BACKEND must be configured")
+        if "REPLACE_WITH_" in self.JWT_SECRET_KEY or len(self.JWT_SECRET_KEY) < 32:
             errors.append("JWT_SECRET_KEY must be set to a unique secret of at least 32 characters")
-        if self.JWT_REFRESH_SECRET_KEY == _DEV_JWT_REFRESH_DEFAULT or len(self.JWT_REFRESH_SECRET_KEY) < 32:
+        if "REPLACE_WITH_" in self.JWT_REFRESH_SECRET_KEY or len(self.JWT_REFRESH_SECRET_KEY) < 32:
             errors.append("JWT_REFRESH_SECRET_KEY must be set to a unique secret of at least 32 characters")
         if self.JWT_SECRET_KEY == self.JWT_REFRESH_SECRET_KEY:
             errors.append("JWT_SECRET_KEY and JWT_REFRESH_SECRET_KEY must be distinct")
-        if not self.PAYMENT_WEBHOOK_SECRET or len(self.PAYMENT_WEBHOOK_SECRET) < 16:
+        if "REPLACE_WITH_" in self.PAYMENT_WEBHOOK_SECRET or len(self.PAYMENT_WEBHOOK_SECRET) < 16:
             errors.append("PAYMENT_WEBHOOK_SECRET must be configured with a strong secret")
         if self.DEBUG:
             errors.append("DEBUG must be false in production")
-        if self.EVAL_MODE:
-            errors.append("EVAL_MODE must be false in production")
+        if self.EVAL_MODE and not self.ALLOW_EVAL_IN_PRODUCTION:
+            errors.append("EVAL_MODE must be false in production unless ALLOW_EVAL_IN_PRODUCTION=true")
         if self.demo_mode_active or self.demo_payment_active or self.demo_rider_sim_active:
             errors.append("DEMO_MODE, DEMO_PAYMENT_ENABLED, and DEMO_RIDER_SIMULATION must be false in production")
         if not self.COOKIE_SECURE:
@@ -251,7 +271,7 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # type: ignore[call-arg]
 
 
 settings = get_settings()

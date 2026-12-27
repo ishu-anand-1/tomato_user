@@ -46,17 +46,7 @@ PROFILES: dict[str, dict[str, int]] = {
 }
 
 
-def _read_webhook_secret_from_env_file() -> str | None:
-    """Read PAYMENT_WEBHOOK_SECRET from repo .env without printing its value."""
-    env_path = Path(__file__).resolve().parents[1] / ".env"
-    if not env_path.exists():
-        return None
-    for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-        s = line.strip()
-        if s.startswith("PAYMENT_WEBHOOK_SECRET=") and not s.startswith("#"):
-            val = s.split("=", 1)[1].strip().strip('"').strip("'")
-            return val or None
-    return None
+# Webhook secret must be supplied via PAYMENT_WEBHOOK_SECRET env var or --webhook-secret CLI flag.
 
 
 async def _provision_actors_batched(
@@ -683,14 +673,18 @@ async def run_eval_300_challenge(
 def main() -> None:
     parser = argparse.ArgumentParser(description="TOMATO LIVE Enterprise Load Simulator")
     parser.add_argument("--profile", choices=list(PROFILES.keys()), default="smoke")
-    parser.add_argument("--base-url", default="http://localhost:8000")
+    parser.add_argument("--base-url", default=os.getenv("SIMULATOR_BASE_URL", "http://localhost:8000"))
     parser.add_argument("--riders", type=int, default=None)
     parser.add_argument("--restaurants", type=int, default=None)
     parser.add_argument("--orders", type=int, default=None)
     parser.add_argument("--duration-s", type=int, default=15)
-    default_secret = os.getenv("PAYMENT_WEBHOOK_SECRET") or _read_webhook_secret_from_env_file() or "whsec_aiopen_r2_test"
-    parser.add_argument("--webhook-secret", default=default_secret)
+    parser.add_argument("--webhook-secret", default=os.getenv("PAYMENT_WEBHOOK_SECRET", ""))
     args = parser.parse_args()
+
+    if args.profile != "gps_stress" and not args.webhook_secret:
+        parser.error(
+            "PAYMENT_WEBHOOK_SECRET environment variable or --webhook-secret flag is required for webhook simulations."
+        )
 
     cfg = PROFILES[args.profile]
     riders = args.riders if args.riders is not None else cfg["riders"]

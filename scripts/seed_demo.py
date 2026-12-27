@@ -9,6 +9,7 @@ Usage (from backend/ directory with venv active):
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -31,7 +32,7 @@ from app.models.entities import (
 )
 from app.models.enums import UserRole
 
-DEMO_PASSWORD = "TomatoUser@2026!"
+DEMO_PASSWORD = os.getenv("SEED_DEMO_PASSWORD", "")
 
 RESTAURANTS = [
     {
@@ -125,6 +126,10 @@ RIDER_COORDS = [
 
 
 async def seed() -> None:
+    if not DEMO_PASSWORD or len(DEMO_PASSWORD) < 8:
+        raise RuntimeError(
+            "SEED_DEMO_PASSWORD environment variable (min 8 characters) is required to run seed_demo.py."
+        )
     pw_hash = hash_password(DEMO_PASSWORD)
     now = utc_now()
 
@@ -261,7 +266,7 @@ async def seed() -> None:
             print(f"Warning: could not register rider {rid} in Redis GEO: {exc}")
 
     print("TOMATO LIVE demo seed complete.")
-    print(f"Demo password for all seeded accounts: {DEMO_PASSWORD}")
+    print("Demo password was loaded from SEED_DEMO_PASSWORD (not printed for security).")
     print("  Admin:      admin@tomatolive.dev")
     print("  Customer:   customer@tomatolive.dev")
     print("  Restaurant: kitchen.saffron@tomatolive.dev")

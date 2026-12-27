@@ -16,44 +16,47 @@ from app.models.enums import OrderStatus, PaymentStatus
 
 
 def test_production_config_rejects_unsafe_defaults() -> None:
-    from app.core.config import _DEV_JWT_ACCESS_DEFAULT, _DEV_JWT_REFRESH_DEFAULT
-
-    with pytest.raises(ValueError):
-        Settings(
-            _env_file=None,  # type: ignore[call-arg]
-            APP_ENV="production",
-            JWT_SECRET_KEY=_DEV_JWT_ACCESS_DEFAULT,
-            JWT_REFRESH_SECRET_KEY=_DEV_JWT_REFRESH_DEFAULT,
-            DEBUG=False,
-            EVAL_MODE=False,
-            COOKIE_SECURE=True,
-            PAYMENT_WEBHOOK_SECRET="strong-webhook-secret-12345",
-            CORS_ORIGINS="https://tomatolive.example.com",
-        )
-
-    with pytest.raises(ValueError):
-        Settings(
-            _env_file=None,  # type: ignore[call-arg]
-            APP_ENV="production",
-            JWT_SECRET_KEY="a" * 40,
-            JWT_REFRESH_SECRET_KEY="b" * 40,
-            PAYMENT_WEBHOOK_SECRET="c" * 32,
-            DEMO_MODE=True,
-            COOKIE_SECURE=True,
-            CORS_ORIGINS="https://tomatolive.example.com",
-        )
-
-    valid = Settings(
+    base_prod = dict(
         _env_file=None,  # type: ignore[call-arg]
         APP_ENV="production",
-        JWT_SECRET_KEY="a" * 40,
-        JWT_REFRESH_SECRET_KEY="b" * 40,
-        PAYMENT_WEBHOOK_SECRET="c" * 32,
-        DEMO_MODE=False,
-        EVAL_MODE=False,
+        DATABASE_URL="postgresql+asyncpg://ci_user:ci_pass@db.example.com:5432/tomato_live",
+        REDIS_URL="redis://redis.example.com:6379/0",
+        CELERY_BROKER_URL="redis://redis.example.com:6379/1",
+        CELERY_RESULT_BACKEND="redis://redis.example.com:6379/2",
+        FRONTEND_URL="https://tomatolive.example.com",
+        CORS_ORIGINS="https://tomatolive.example.com",
+        OSRM_BASE_URL="https://osrm.example.com",
         DEBUG=False,
         COOKIE_SECURE=True,
-        CORS_ORIGINS="https://tomatolive.example.com",
+    )
+
+    # Missing required JWT secret must fail closed
+    with pytest.raises(ValueError):
+        Settings(
+            **{**base_prod, "JWT_SECRET_KEY": "short", "JWT_REFRESH_SECRET_KEY": "b" * 40, "PAYMENT_WEBHOOK_SECRET": "c" * 32, "EVAL_MODE": False}
+        )
+
+    # DEMO_MODE=true rejected in production
+    with pytest.raises(ValueError):
+        Settings(
+            **{**base_prod, "JWT_SECRET_KEY": "a" * 40, "JWT_REFRESH_SECRET_KEY": "b" * 40, "PAYMENT_WEBHOOK_SECRET": "c" * 32, "DEMO_MODE": True, "EVAL_MODE": False}
+        )
+
+    # EVAL_MODE=true rejected in production without explicit ALLOW_EVAL_IN_PRODUCTION=true
+    with pytest.raises(ValueError):
+        Settings(
+            **{**base_prod, "JWT_SECRET_KEY": "a" * 40, "JWT_REFRESH_SECRET_KEY": "b" * 40, "PAYMENT_WEBHOOK_SECRET": "c" * 32, "DEMO_MODE": False, "EVAL_MODE": True, "ALLOW_EVAL_IN_PRODUCTION": False}
+        )
+
+    # EVAL_MODE=true allowed in production when ALLOW_EVAL_IN_PRODUCTION=true
+    valid_eval = Settings(
+        **{**base_prod, "JWT_SECRET_KEY": "a" * 40, "JWT_REFRESH_SECRET_KEY": "b" * 40, "PAYMENT_WEBHOOK_SECRET": "c" * 32, "DEMO_MODE": False, "EVAL_MODE": True, "ALLOW_EVAL_IN_PRODUCTION": True}
+    )
+    assert valid_eval.is_production is True
+    assert valid_eval.EVAL_MODE is True
+
+    valid = Settings(
+        **{**base_prod, "JWT_SECRET_KEY": "a" * 40, "JWT_REFRESH_SECRET_KEY": "b" * 40, "PAYMENT_WEBHOOK_SECRET": "c" * 32, "DEMO_MODE": False, "EVAL_MODE": False}
     )
     assert valid.is_production is True
     assert valid.demo_mode_active is False

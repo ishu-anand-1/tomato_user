@@ -13,8 +13,8 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: tomato_user
-          POSTGRES_PASSWORD: ci_password
+          POSTGRES_USER: tomato_ci_user
+          POSTGRES_PASSWORD: ci_fake_password_only
           POSTGRES_DB: tomato_live_test
         ports:
           - 5432:5432
@@ -38,12 +38,18 @@ jobs:
     env:
       APP_ENV: test
       EVAL_MODE: "true"
-      PAYMENT_WEBHOOK_SECRET: whsec_test_secret_tomato_live
-      JWT_SECRET_KEY: ci-test-access-secret-key-at-least-32-chars
-      JWT_REFRESH_SECRET_KEY: ci-test-refresh-secret-key-at-least-32-chars
-      DATABASE_URL: postgresql+asyncpg://tomato_user:ci_password@localhost:5432/tomato_live_test
-      TEST_DATABASE_URL: postgresql+asyncpg://tomato_user:ci_password@localhost:5432/tomato_live_test
+      PAYMENT_WEBHOOK_SECRET: whsec_ci_fake_secret_tomato_live
+      JWT_SECRET_KEY: ci-fake-access-secret-key-at-least-32-chars
+      JWT_REFRESH_SECRET_KEY: ci-fake-refresh-secret-key-at-least-32-chars
+      # Separate DB names so TEST_DATABASE_URL never equals DATABASE_URL
+      DATABASE_URL: postgresql+asyncpg://tomato_ci_user:ci_fake_password_only@localhost:5432/tomato_live_migrate_only
+      TEST_DATABASE_URL: postgresql+asyncpg://tomato_ci_user:ci_fake_password_only@localhost:5432/tomato_live_test
       REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/1
+      CELERY_RESULT_BACKEND: redis://localhost:6379/2
+      FRONTEND_URL: http://ci-frontend.test
+      CORS_ORIGINS: http://ci-frontend.test
+      OSRM_BASE_URL: http://ci-osrm.test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -54,7 +60,7 @@ jobs:
       - name: Syntax compile check
         run: python -m compileall -q app migrations
       - name: Validate Alembic migrations against PostgreSQL
-        run: alembic upgrade head
+        run: DATABASE_URL="$TEST_DATABASE_URL" alembic upgrade head
       - name: Run Pytest suite (unit + PostgreSQL integration)
         run: pytest
 
@@ -63,6 +69,9 @@ jobs:
     defaults:
       run:
         working-directory: frontend
+    env:
+      VITE_API_BASE_URL: ""
+      VITE_WS_BASE_URL: ""
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

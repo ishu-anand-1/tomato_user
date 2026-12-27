@@ -146,25 +146,9 @@ def mark_stale_riders_offline_task() -> dict:
 
 async def enqueue_dispatch_job(order_id: uuid.UUID) -> None:
     """
-    Publish dispatch job to Celery queue (never blocks HTTP request on full dispatch).
-    If broker is unreachable in local dev and DISPATCH_WORKER_INLINE_FALLBACK=true,
-    schedules a non-blocking background asyncio task so local testing still works.
+    Publish dispatch job strictly to the Celery broker queue.
+    Dispatch MUST run inside the Celery worker — never inline inside an HTTP request.
     """
     order_id_str = str(order_id)
-    try:
-        dispatch_order_task.delay(order_id_str)
-        logger.info("Enqueued Celery dispatch job for order=%s", order_id_str)
-        return
-    except Exception as exc:
-        logger.warning("Celery broker enqueue failed for order=%s: %s", order_id_str, exc)
-
-    if settings.DISPATCH_WORKER_INLINE_FALLBACK:
-        logger.info("Scheduling non-blocking fallback dispatch task for order=%s", order_id_str)
-        asyncio.create_task(_safe_inline_dispatch(order_id_str))
-
-
-async def _safe_inline_dispatch(order_id_str: str) -> None:
-    try:
-        await _dispatch_order_async(order_id_str)
-    except Exception as exc:
-        logger.exception("Fallback inline dispatch failed for order=%s: %s", order_id_str, exc)
+    dispatch_order_task.delay(order_id_str)
+    logger.info("Enqueued Celery dispatch job for order=%s", order_id_str)

@@ -72,8 +72,9 @@ async def fetch_route(
     if routing is unavailable. Never fabricates road claims.
     """
     if settings.DEMO_ROUTE_PROVIDER.lower() == "osrm":
+        osrm_base = settings.OSRM_BASE_URL.rstrip("/")
         url = (
-            f"https://router.project-osrm.org/route/v1/driving/"
+            f"{osrm_base}/route/v1/driving/"
             f"{start_lng},{start_lat};{end_lng},{end_lat}"
             f"?overview=full&geometries=geojson"
         )
